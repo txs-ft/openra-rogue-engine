@@ -5,4 +5,5 @@
 !/hosting/*.html
 # The publish manifest build-web.sh writes next to dist/ (tools/publish.py)
 /publish.json
+/content/
 __pycache__/
