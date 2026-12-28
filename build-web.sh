@@ -347,15 +347,17 @@ grep -q "Microsoft.NETCore.App.Runtime.Mono.browser-wasm/${DOTNET_RUNTIME_VERSIO
 
 # Every DllImport must call its C function with the exact WebAssembly signature, or it traps.
 PINVOKE_TABLE="${SRC_WEB}/obj/${CONFIGURATION}/wasm/for-publish/pinvoke-table.h"
-CHECK="python3 -I ${SRC_WEB}/tools/check-pinvoke-signatures.py --table ${PINVOKE_TABLE} --emcc ${EMCC} --allowlist ${SRC_WEB}/tools/pinvoke-allowlist.txt"
+check_pinvoke() {
+	python3 -I "${SRC_WEB}/tools/check-pinvoke-signatures.py" --table "${PINVOKE_TABLE}" --emcc "${EMCC}" --allowlist "${SRC_WEB}/tools/pinvoke-allowlist.txt" "$@"
+}
 LUA_SRC="${DEPS}/lua-${LUA_VERSION}/src"
-${CHECK} --module lua51 "\"${LUA_SRC}/lua.h\"" "\"${LUA_SRC}/lauxlib.h\"" "\"${LUA_SRC}/lualib.h\""
-${CHECK} --module soft_oal "<AL/al.h>" "<AL/alc.h>"
-${CHECK} --module freetype6 --cflag=-sUSE_FREETYPE=1 "<ft2build.h>" "FT_FREETYPE_H"
-${CHECK} --module SDL2 --cflag=-sUSE_SDL=2 "<SDL2/SDL.h>" "<SDL2/SDL_vulkan.h>" "<SDL2/SDL_syswm.h>" | grep -v "not declared in the headers"
+check_pinvoke --module lua51 "\"${LUA_SRC}/lua.h\"" "\"${LUA_SRC}/lauxlib.h\"" "\"${LUA_SRC}/lualib.h\""
+check_pinvoke --module soft_oal "<AL/al.h>" "<AL/alc.h>"
+check_pinvoke --module freetype6 --cflag=-sUSE_FREETYPE=1 "<ft2build.h>" "FT_FREETYPE_H"
+check_pinvoke --module SDL2 --cflag=-sUSE_SDL=2 "<SDL2/SDL.h>" "<SDL2/SDL_vulkan.h>" "<SDL2/SDL_syswm.h>" | grep -v "not declared in the headers"
 # The GL entry points the engine binds directly (GLEntryPoints, tools/gen-gl-signatures.py): WebGL 2 through emscripten's
 # GLES 3 functions and the GL shim's replacements.
-${CHECK} --module playra "<GLES3/gl3.h>" "\"${SRC_WEB}/native/playra_gl.h\""
+check_pinvoke --module playra "<GLES3/gl3.h>" "\"${SRC_WEB}/native/playra_gl.h\""
 
 # Lua's number-to-integer conversions match desktop x64 only while clang lowers them to guarded
 # i32/i64.trunc_f64_s (INT_MIN out of range, like cvttsd2si). The saturating forms (nontrapping-fptoint)
