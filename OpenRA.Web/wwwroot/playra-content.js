@@ -15,8 +15,86 @@
 // mirrors), or our relay's content route, which fetches it from the official OpenRA mirrors (they
 // send no CORS headers, so a page cannot read them directly).
 
-const sha1Hex = async data => [...new Uint8Array(await crypto.subtle.digest('SHA-1', data))]
-	.map(b => b.toString(16).padStart(2, '0')).join('');
+// SHA-1 without Web Crypto, for pages served over plain HTTP on a LAN address (not a secure context,
+// so crypto.subtle is undefined). The packages are freeware game files, not secrets; the hash here
+// only checks that the downloaded copy is the one the mod's installer manifest names.
+function sha1HexFallback(data) {
+	const length = data.length;
+	const paddedLength = Math.ceil((length + 9) / 64) * 64;
+	const padded = new Uint8Array(paddedLength);
+	padded.set(data);
+	padded[length] = 0x80;
+	const view = new DataView(padded.buffer);
+	const bitLength = length * 8;
+	view.setUint32(paddedLength - 8, Math.floor(bitLength / 0x100000000), false);
+	view.setUint32(paddedLength - 4, bitLength >>> 0, false);
+
+	let h0 = 0x67452301;
+	let h1 = 0xEFCDAB89;
+	let h2 = 0x98BADCFE;
+	let h3 = 0x10325476;
+	let h4 = 0xC3D2E1F0;
+	const w = new Uint32Array(80);
+	for (let offset = 0; offset < paddedLength; offset += 64) {
+		for (let i = 0; i < 16; i++)
+			w[i] = view.getUint32(offset + i * 4, false);
+		for (let i = 16; i < 80; i++) {
+			const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
+			w[i] = (x << 1) | (x >>> 31);
+		}
+
+		let a = h0;
+		let b = h1;
+		let c = h2;
+		let d = h3;
+		let e = h4;
+		for (let i = 0; i < 80; i++) {
+			let f;
+			let k;
+			if (i < 20) {
+				f = (b & c) | (~b & d);
+				k = 0x5A827999;
+			} else if (i < 40) {
+				f = b ^ c ^ d;
+				k = 0x6ED9EBA1;
+			} else if (i < 60) {
+				f = (b & c) | (b & d) | (c & d);
+				k = 0x8F1BBCDC;
+			} else {
+				f = b ^ c ^ d;
+				k = 0xCA62C1D6;
+			}
+
+			const t = ((((a << 5) | (a >>> 27)) + f + e + k + w[i]) >>> 0);
+			e = d;
+			d = c;
+			c = (b << 30) | (b >>> 2);
+			b = a;
+			a = t;
+		}
+
+		h0 = (h0 + a) >>> 0;
+		h1 = (h1 + b) >>> 0;
+		h2 = (h2 + c) >>> 0;
+		h3 = (h3 + d) >>> 0;
+		h4 = (h4 + e) >>> 0;
+	}
+
+	return [h0, h1, h2, h3, h4].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+const sha1Hex = async data => {
+	if (globalThis.crypto && globalThis.crypto.subtle && globalThis.crypto.subtle.digest) {
+		try {
+			return [...new Uint8Array(await crypto.subtle.digest('SHA-1', data))]
+				.map(b => b.toString(16).padStart(2, '0')).join('');
+		} catch (e) {
+			console.warn('[playra] Web Crypto SHA-1 failed, using the JavaScript implementation:', e);
+		}
+	}
+
+	return sha1HexFallback(data);
+};
 
 // Which packages to download: the quick download if it provides every required test file, otherwise
 // each required package's own download.
@@ -233,8 +311,8 @@ export async function ensureContent({ manifest, store, packageUrl, cache = 'no-s
 		}
 	}
 
-	if (typeof DecompressionStream === 'undefined' || !crypto.subtle)
-		throw new Error('This browser is too old to install the game content (needs DecompressionStream and Web Crypto).');
+	if (typeof DecompressionStream === 'undefined')
+		throw new Error('This browser cannot install the game content: DecompressionStream (deflate-raw) is not supported.');
 
 	const files = new Map();
 	let downloaded = 0;
