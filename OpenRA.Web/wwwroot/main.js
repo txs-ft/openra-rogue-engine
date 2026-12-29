@@ -1203,8 +1203,22 @@ async function main() {
 
 	setPhase('running');
 	canvas.focus();
-	if (rmbo)
-		PlayRA.rmboControls = installRmboPanControls({ canvas, host });
+	// The prototype map pan buttons belong to the active mission, not to the /rmbo URL: show them
+	// while a Regular world is running, whether it was entered from Level Selection or the direct
+	// shortcut. They stay hidden over the home menu and the level list.
+	const panControls = PlayRA.rmboControls = installRmboPanControls({ canvas, host });
+	const updatePanControls = () => {
+		let inMission = false;
+		try {
+			inMission = PlayRA.phase === 'running' && host.WorldType() === 'Regular';
+		} catch {
+			// Not ready to report a world yet; keep the controls hidden.
+		}
+
+		panControls.setVisible(inMission);
+	};
+	setInterval(updatePanControls, 250);
+	updatePanControls();
 	// The on-screen keyboard of phones and tablets for the game's text fields (after Boot, which set up SDL's input).
 	// ?debug=keyboard (or #debug=keyboard): its diagnostics on screen, for phones without developer tools. Read-only, so
 	// unlike the debug parameters above it also works on hosted builds.

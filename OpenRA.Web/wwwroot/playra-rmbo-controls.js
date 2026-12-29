@@ -1,6 +1,8 @@
-// Prototype-only map pan controls for the RMBO test route. Four touch-sized buttons sit on the
-// canvas edges and move the viewport a quarter of a screen per press. The game keeps its own
-// controls; this overlay can be removed or hidden once camera following is implemented.
+// Prototype-only map pan controls for the RMBO test mission. Four touch-sized buttons sit on the
+// canvas edges and move the viewport a quarter of a screen per press. They belong to the active
+// mission, not to a URL route: the page shows them while a Regular world is running, whether the
+// mission was entered from Level Selection or the /rmbo shortcut. The game keeps its own controls;
+// this overlay can be removed or hidden once camera following is implemented.
 
 const DIRECTIONS = [
 	{ direction: 'up', glyph: '▲', label: 'Pan map up', placement: 'left:50%;top:8px;transform:translateX(-50%);' },
@@ -23,7 +25,7 @@ export function installRmboPanControls({ canvas, host }) {
 	controls.id = 'rmbo-pan-controls';
 	controls.setAttribute('aria-label', 'RMBO map pan test controls');
 	controls.style.cssText =
-		'position:fixed;z-index:15;pointer-events:none;box-sizing:border-box;';
+		'position:fixed;z-index:15;pointer-events:none;box-sizing:border-box;display:none;';
 
 	const buttons = new Map();
 	for (const { direction, glyph, label, placement } of DIRECTIONS) {
@@ -58,5 +60,9 @@ export function installRmboPanControls({ canvas, host }) {
 	document.addEventListener('fullscreenchange', fit);
 	fit();
 
-	return { element: controls, buttons, fit };
+	const setVisible = visible => {
+		controls.style.display = visible ? '' : 'none';
+	};
+
+	return { element: controls, buttons, fit, setVisible };
 }
