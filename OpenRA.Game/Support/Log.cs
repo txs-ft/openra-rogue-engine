@@ -186,6 +186,10 @@ namespace OpenRA
 			try
 			{
 				WriteValue(item);
+
+				// Browser builds have no logging thread to flush the writers on a timer, and a
+				// buffered log file is useless to the in-page log viewer. Flush this channel now.
+				GetChannel(item.Channel).Writer?.Flush();
 			}
 			catch (Exception e)
 			{

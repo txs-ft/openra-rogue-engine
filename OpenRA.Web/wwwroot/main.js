@@ -36,15 +36,16 @@ const at = path => new URL(path, BASE).href;
 const rmboRoute = new URL('rmbo', BASE).pathname;
 const rmbo = location.pathname === rmboRoute || location.pathname.startsWith(rmboRoute + '/');
 
-// Read-only state diagnostics on screen: ?debug=state (or #debug=state). Like ?debug=keyboard this
-// only reads state, so it also works on hosted builds.
-const stateDebug = (() => {
+// Read-only diagnostics on screen: ?debug=state (or #debug=state) and ?debug=logs (or #debug=logs).
+// Like ?debug=keyboard these only read state, so they also work on hosted builds.
+const debugMode = (() => {
 	const searchDebug = new URLSearchParams(location.search).get('debug');
-	if (searchDebug === 'state')
-		return true;
-	const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-	return hash.get('debug') === 'state';
+	if (searchDebug)
+		return searchDebug;
+	return new URLSearchParams(location.hash.replace(/^#/, '')).get('debug') || '';
 })();
+const stateDebug = debugMode === 'state';
+const logsDebug = debugMode === 'logs';
 
 // IndexedDB is shared by the whole origin, and a game storefront serves several games, possibly several
 // builds of this one, from one origin. A build at the root uses "playra"; a build under a path gets a
@@ -88,6 +89,9 @@ const PlayRA = window.PlayRA = {
 	rmbo,
 	diagnostics: (reset = false) => PlayRA.host ? JSON.parse(PlayRA.host.Diagnostics(reset)) : null,
 };
+let gameFS = null;
+let logsPanel = null;
+let logsSelected = 'graphics.log';
 
 const t0 = performance.now();
 const now = () => Math.round(performance.now() - t0);
@@ -105,6 +109,8 @@ function fail(error) {
 	PlayRA.errors.push(String(error && error.stack || error));
 	setPhase('error');
 	ui.error.textContent = String(error && error.message || error);
+	if (gameFS && /OpenGL|graphics\.log/i.test(ui.error.textContent))
+		showLogsPanel();
 }
 
 // A message for the player that stays visible over the game until closed (storage full, background
@@ -894,6 +900,120 @@ function showStateDebug() {
 	update();
 }
 
+// The engine's log channels are written to the Emscripten filesystem under /support/Logs and echoed to
+// the browser console, but the browser build has no desktop support directory to open them from. This
+// panel reads them in place: ?debug=logs opens it, and an OpenGL error opens it automatically.
+function showLogsPanel() {
+	if (logsPanel) {
+		logsPanel.style.display = '';
+		return;
+	}
+
+	if (!gameFS)
+		return;
+
+	const panel = document.createElement('div');
+	panel.id = 'log-debug';
+	panel.style.cssText = 'position:fixed;inset:8px;z-index:30;display:flex;flex-direction:column;gap:6px;padding:10px;box-sizing:border-box;background:rgba(0,0,0,0.92);color:#ddd;font:12px/1.4 Consolas,monospace;pointer-events:auto;';
+	logsPanel = panel;
+
+	const header = document.createElement('div');
+	header.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
+	const title = document.createElement('span');
+	title.textContent = 'OpenRA logs:';
+	header.appendChild(title);
+
+	const names = ['graphics.log', 'debug.log', 'client.log', 'sound.log', 'perf.log', 'server.log'];
+	const buttons = new Map();
+	const buttonStyle = 'font:inherit;color:#eee;background:#333;border:1px solid #666;border-radius:3px;padding:3px 8px;cursor:pointer;';
+	const status = document.createElement('div');
+	status.style.cssText = 'color:#999;';
+	const pre = document.createElement('pre');
+	pre.id = 'log-debug-text';
+	pre.style.cssText = 'margin:0;flex:1;overflow:auto;white-space:pre-wrap;word-break:break-word;user-select:text;';
+	let selectedText = '';
+	let lastShown = null;
+
+	const download = document.createElement('button');
+	download.type = 'button';
+	download.style.cssText = buttonStyle;
+	const close = document.createElement('button');
+	close.type = 'button';
+	close.textContent = 'Close';
+	close.style.cssText = buttonStyle;
+	close.addEventListener('click', () => {
+		panel.remove();
+		logsPanel = null;
+	});
+
+	const update = () => {
+		for (const [name, button] of buttons)
+			button.style.background = name === logsSelected ? '#553' : '#333';
+		download.textContent = `Download ${logsSelected}`;
+
+		let text = null;
+		try {
+			const directory = '/support/Logs';
+			const files = gameFS.readdir(directory);
+			if (files.includes(logsSelected))
+				text = new TextDecoder().decode(gameFS.readFile(directory + '/' + logsSelected));
+		} catch (e) {
+			text = null;
+		}
+
+		if (text === null) {
+			selectedText = '';
+			lastShown = null;
+			pre.textContent = `(${logsSelected} is not available yet)`;
+			status.textContent = '';
+			return;
+		}
+
+		selectedText = text;
+		const shown = text.length > 12000 ? text.slice(-12000) : text;
+		if (shown !== lastShown) {
+			const scrollTop = pre.scrollTop;
+			pre.textContent = shown;
+			pre.scrollTop = scrollTop;
+			lastShown = shown;
+		}
+
+		status.textContent = `${logsSelected}: ${text.length} chars${text.length > shown.length ? ' (showing the last 12000)' : ''}`;
+	};
+
+	for (const name of names) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.textContent = name;
+		button.style.cssText = buttonStyle;
+		button.addEventListener('click', () => {
+			logsSelected = name;
+			lastShown = null;
+			update();
+		});
+		buttons.set(name, button);
+		header.appendChild(button);
+	}
+
+	download.addEventListener('click', () => {
+		const url = URL.createObjectURL(new Blob([selectedText], { type: 'text/plain' }));
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = logsSelected;
+		a.style.display = 'none';
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 30000);
+	});
+
+	header.append(download, close);
+	panel.append(header, status, pre);
+	document.body.appendChild(panel);
+	setInterval(update, 700);
+	update();
+}
+
 // Files the game writes for the player that also go to the browser's Downloads, as soon as each is complete:
 // screenshots and replays. Maps the game downloads to play on a server stay inside the browser.
 const SAVED_FOR_PLAYER = ['/support/Screenshots/', '/support/Replays/'];
@@ -1017,6 +1137,9 @@ async function main() {
 
 	setPhase('staging', 'Installing');
 	const FS = Module.FS;
+	gameFS = FS;
+	if (logsDebug)
+		showLogsPanel();
 	FS.mkdirTree('/support');
 	let staged = stageBundle(FS, engine);
 	FS.writeFile('/openra/openra-web', '');
