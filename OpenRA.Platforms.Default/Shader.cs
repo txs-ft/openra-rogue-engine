@@ -25,6 +25,8 @@ namespace OpenRA.Platforms.Default
 		readonly Queue<int> unbindTextures = [];
 		readonly IShaderBindings bindings;
 		readonly uint program;
+		readonly HashSet<int> boundUnits = [];
+		readonly Texture placeholder;
 
 		static uint CompileShaderObject(int type, string code, string name)
 		{
@@ -129,6 +131,17 @@ namespace OpenRA.Platforms.Default
 					nextTexUnit++;
 				}
 			}
+
+			// WebGL validates every active sampler against the current framebuffer. Texture.SetEmpty
+			// (used when an FBO texture is created) leaves the texture bound to the active unit. A
+			// driver that enumerates the sampler uniforms in a different order can leave that FBO
+			// texture on an active sampler of a program while that FBO is the draw target, which is a
+			// GL feedback loop. PrepareRender replaces unset sampler units with this unrelated texture.
+			if (OperatingSystem.IsBrowser())
+			{
+				placeholder = new Texture();
+				placeholder.SetData([0, 0, 0, 255], 1, 1);
+			}
 		}
 
 		public void Bind()
@@ -151,6 +164,7 @@ namespace OpenRA.Platforms.Default
 			OpenGL.CheckGLError();
 
 			// bind the textures
+			boundUnits.Clear();
 			foreach (var kv in textures)
 			{
 				var texture = (ITextureInternal)kv.Value;
@@ -160,6 +174,7 @@ namespace OpenRA.Platforms.Default
 				{
 					OpenGL.glActiveTexture(OpenGL.GL_TEXTURE0 + kv.Key);
 					OpenGL.glBindTexture(OpenGL.GL_TEXTURE_2D, texture.ID);
+					boundUnits.Add(kv.Key);
 				}
 				else
 					unbindTextures.Enqueue(kv.Key);
@@ -167,6 +182,21 @@ namespace OpenRA.Platforms.Default
 
 			while (unbindTextures.Count > 0)
 				textures.Remove(unbindTextures.Dequeue());
+
+			// Never leave a framebuffer texture bound to an active sampler of the program that is
+			// drawing into it. On desktop the sampler units happen to match the order in which the
+			// textures are set; WebGL drivers may enumerate the active uniforms in another order.
+			if (OperatingSystem.IsBrowser())
+			{
+				foreach (var unit in samplers.Values)
+				{
+					if (boundUnits.Contains(unit))
+						continue;
+
+					OpenGL.glActiveTexture(OpenGL.GL_TEXTURE0 + unit);
+					OpenGL.glBindTexture(OpenGL.GL_TEXTURE_2D, placeholder.ID);
+				}
+			}
 
 			OpenGL.CheckGLError();
 		}
