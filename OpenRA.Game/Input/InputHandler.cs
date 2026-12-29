@@ -20,6 +20,7 @@ namespace OpenRA
 		public void OnKeyInput(KeyInput input) { }
 		public void OnTextInput(string text) { }
 		public void OnMouseInput(MouseInput input) { }
+		public void OnMouseCancel() { }
 	}
 
 	public class DefaultInputHandler : IInputHandler
@@ -48,6 +49,11 @@ namespace OpenRA
 		public void OnMouseInput(MouseInput input)
 		{
 			Sync.RunUnsynced(world, () => Ui.HandleInput(input));
+		}
+
+		public void OnMouseCancel()
+		{
+			Sync.RunUnsynced(world, Ui.CancelMouseInput);
 		}
 	}
 }

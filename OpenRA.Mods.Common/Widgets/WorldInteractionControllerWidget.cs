@@ -182,6 +182,12 @@ namespace OpenRA.Mods.Common.Widgets
 			return true;
 		}
 
+		public override void CancelMouseInput()
+		{
+			isDragging = false;
+			base.CancelMouseInput();
+		}
+
 		void ApplyOrders(World world, MouseInput mi)
 		{
 			if (world.OrderGenerator == null)

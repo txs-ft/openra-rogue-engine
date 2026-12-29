@@ -126,19 +126,48 @@ namespace OpenRA.Web
 					j.WriteString("renderPlayer", world.RenderPlayer?.PlayerName);
 					j.WriteString("viewportCenter", wr.Viewport.CenterPosition.ToString());
 					j.WriteNumber("zoom", wr.Viewport.Zoom);
+					j.WriteNumber("minZoom", wr.Viewport.MinZoom);
+					j.WriteNumber("maxZoom", wr.Viewport.MaxZoom);
+					j.WritePropertyName("viewport");
+					j.WriteStartObject();
+					j.WriteNumber("centerPxX", wr.Viewport.CenterLocation.X);
+					j.WriteNumber("centerPxY", wr.Viewport.CenterLocation.Y);
+					j.WriteNumber("width", wr.Viewport.ViewportSize.Width);
+					j.WriteNumber("height", wr.Viewport.ViewportSize.Height);
+					j.WriteNumber("resolutionWidth", Game.Renderer.NativeResolution.Width);
+					j.WriteNumber("resolutionHeight", Game.Renderer.NativeResolution.Height);
+					j.WriteNumber("uiScale", Game.Settings.Graphics.UIScale);
+					j.WriteEndObject();
 					j.WriteNumber("actors", world.Actors.Count());
 					j.WriteStartArray("localActors");
 					if (world.LocalPlayer != null)
 					{
 						foreach (var a in world.Actors.Where(a => a.Owner == world.LocalPlayer && a.IsInWorld && a.OccupiesSpace != null).Take(8))
 						{
+							var view = wr.Viewport.WorldToViewPx(wr.ScreenPxPosition(a.CenterPosition));
 							j.WriteStartObject();
 							j.WriteString("name", a.Info.Name);
 							j.WriteString("pos", a.CenterPosition.ToString());
+							j.WriteNumber("viewX", view.X);
+							j.WriteNumber("viewY", view.Y);
 							j.WriteBoolean("explored", world.LocalPlayer.Shroud.IsExplored(a.Location));
 							j.WriteBoolean("visible", world.LocalPlayer.Shroud.IsVisible(a.Location));
 							j.WriteEndObject();
 						}
+					}
+
+					j.WriteEndArray();
+
+					j.WriteStartArray("selectedActors");
+					foreach (var a in world.Selection.Actors)
+					{
+						if (!a.IsInWorld)
+							continue;
+
+						j.WriteStartObject();
+						j.WriteString("name", a.Info.Name);
+						j.WriteString("pos", a.CenterPosition.ToString());
+						j.WriteEndObject();
 					}
 
 					j.WriteEndArray();

@@ -131,6 +131,7 @@ namespace OpenRA
 			public void ModifierKeys(Modifiers mods) => Run(() => inner.ModifierKeys(mods));
 			public void OnKeyInput(KeyInput input) => Run(() => inner.OnKeyInput(input));
 			public void OnMouseInput(MouseInput input) => Run(() => inner.OnMouseInput(input));
+			public void OnMouseCancel() => Run(() => inner.OnMouseCancel());
 			public void OnTextInput(string text) => Run(() => inner.OnTextInput(text));
 
 			static void Run(Action action)

@@ -146,6 +146,12 @@ namespace OpenRA.Widgets
 			return handled;
 		}
 
+		/// <summary>Abandons a mouse interaction without delivering MouseUp, so a multi-touch gesture cannot click.</summary>
+		public static void CancelMouseInput()
+		{
+			MouseFocusWidget?.CancelMouseInput();
+		}
+
 		/// <summary>Possibly handle keyboard input (if this widget has keyboard focus).</summary>
 		/// <returns><c>true</c>, if keyboard input was handled, <c>false</c> if the input should bubble to the parent widget.</returns>
 		/// <param name="e">Key input data.</param>
@@ -373,6 +379,8 @@ namespace OpenRA.Widgets
 
 			return true;
 		}
+
+		public virtual void CancelMouseInput() { YieldMouseFocus(default); }
 
 		void ForceYieldMouseFocus()
 		{

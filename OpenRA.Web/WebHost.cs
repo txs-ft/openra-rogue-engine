@@ -18,6 +18,7 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading.Tasks;
+using System.Numerics;
 using OpenRA.FileSystem;
 
 namespace OpenRA.Web
@@ -241,6 +242,36 @@ namespace OpenRA.Web
 		/// </summary>
 		[JSExport]
 		public static string WorldType() => Game.BrowserWorldType;
+
+		/// <summary>
+		/// Prototype-only viewport panning for the four RMBO edge buttons. Delta is a quarter of the
+		/// current viewport in view pixels, clamped to the map; returns false outside a local mission.
+		/// </summary>
+		[JSExport]
+		public static bool PanViewport(string direction)
+		{
+			var viewport = Game.BrowserGetWorldRenderer()?.Viewport;
+			if (viewport == null || Game.BrowserWorldType != "Regular")
+				return false;
+
+			// Scroll takes view pixels and divides by Zoom. Scale the world-sized viewport back
+			// to view pixels first, so every press moves a quarter of the visible screen at any zoom.
+			var step = new Vector2(viewport.ViewportSize.Width, viewport.ViewportSize.Height) * viewport.Zoom * 0.25f;
+			var delta = direction switch
+			{
+				"up" => new Vector2(0, -step.Y),
+				"down" => new Vector2(0, step.Y),
+				"left" => new Vector2(-step.X, 0),
+				"right" => new Vector2(step.X, 0),
+				_ => Vector2.Zero
+			};
+
+			if (delta == Vector2.Zero)
+				return false;
+
+			viewport.Scroll(delta, false);
+			return true;
+		}
 
 		/// <summary>Small JSON blob for automated tests and the on-page status line.</summary>
 		[JSExport]

@@ -19,6 +19,7 @@ import * as page from './playra-page.js';
 import { showSplash } from './playra-splash.js';
 import { installKeyboard } from './playra-keyboard.js';
 import { keyboardDebugRequested, showKeyboardDiagnostics } from './playra-keyboard-debug.js';
+import { installRmboPanControls } from './playra-rmbo-controls.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -1196,6 +1197,8 @@ async function main() {
 
 	setPhase('running');
 	canvas.focus();
+	if (rmbo)
+		PlayRA.rmboControls = installRmboPanControls({ canvas, host });
 	// The on-screen keyboard of phones and tablets for the game's text fields (after Boot, which set up SDL's input).
 	// ?debug=keyboard (or #debug=keyboard): its diagnostics on screen, for phones without developer tools. Read-only, so
 	// unlike the debug parameters above it also works on hosted builds.

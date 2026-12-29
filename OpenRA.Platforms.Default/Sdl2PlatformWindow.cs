@@ -169,6 +169,11 @@ namespace OpenRA.Platforms.Default
 
 				// Note: This must be called after the CanCreateGLWindow checks above,
 				// which needs to create and destroy its own SDL contexts as a workaround for specific buggy drivers
+				// The browser build maps single-finger touches to mouse input itself, and uses
+				// multi-finger touches for viewport zoom, so SDL must not also do touch-to-mouse.
+				if (OperatingSystem.IsBrowser())
+					SDL.SDL_SetHint("SDL_TOUCH_MOUSE_EVENTS", "0");
+
 				if (SDL.SDL_Init(SDL.SDL_INIT_VIDEO) != 0)
 					Log.Write("graphics", $"SDL initialisation failed: {SDL.SDL_GetError()}");
 

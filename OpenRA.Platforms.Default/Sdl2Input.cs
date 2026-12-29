@@ -10,6 +10,8 @@
 #endregion
 
 using System;
+using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using SDL2;
@@ -19,6 +21,14 @@ namespace OpenRA.Platforms.Default
 	sealed class Sdl2Input
 	{
 		MouseButton lastButtonBits = MouseButton.None;
+		readonly Dictionary<long, Vector2> touchFingers = [];
+		bool touchMultiTouchUsed;
+		bool touchMouseDown;
+		long touchPrimaryFinger;
+		int2 touchDownPosition;
+		int2 touchLastPosition;
+		float touchPinchDistance = -1f;
+		bool touchPinchMoved;
 
 		public static string GetClipboardText() { return SDL.SDL_GetClipboardText(); }
 		public static bool SetClipboardText(string text) { return SDL.SDL_SetClipboardText(text) == 0; }
@@ -61,6 +71,194 @@ namespace OpenRA.Platforms.Default
 			return new int2(x, y);
 		}
 
+		static bool BrowserTouchInput => OperatingSystem.IsBrowser();
+
+		static int2 TouchPosition(Sdl2PlatformWindow device, SDL.SDL_TouchFingerEvent finger)
+		{
+			var size = device.NativeWindowSize;
+			return EventPosition(device,
+				(int)MathF.Round(finger.x * size.Width),
+				(int)MathF.Round(finger.y * size.Height));
+		}
+
+		float TouchPinchDistance()
+		{
+			using var e = touchFingers.Values.GetEnumerator();
+			if (!e.MoveNext())
+				return 0f;
+
+			var first = e.Current;
+			if (!e.MoveNext())
+				return 0f;
+
+			return Vector2.Distance(first, e.Current);
+		}
+
+		Vector2 TouchMidpoint()
+		{
+			var total = Vector2.Zero;
+			foreach (var finger in touchFingers.Values)
+				total += finger;
+
+			return total / touchFingers.Count;
+		}
+
+		static void SendTouchTap(IInputHandler inputHandler, int2 position, Modifiers mods)
+		{
+			inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Move, MouseButton.None, position, int2.Zero, mods, 0));
+			var tapCount = MultiTapDetection.DetectFromMouse((byte)SDL.SDL_BUTTON_LEFT, position);
+			inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Down, MouseButton.Left, position, int2.Zero, mods, tapCount));
+			inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Up, MouseButton.Left, position, int2.Zero, mods, MultiTapDetection.InfoFromMouse((byte)SDL.SDL_BUTTON_LEFT)));
+		}
+
+		void CancelTouchMouse(IInputHandler inputHandler)
+		{
+			if (!touchMouseDown)
+				return;
+
+			inputHandler.OnMouseCancel();
+			touchMouseDown = false;
+		}
+
+		void ResetTouchGesture(IInputHandler inputHandler)
+		{
+			CancelTouchMouse(inputHandler);
+			touchFingers.Clear();
+			touchMultiTouchUsed = false;
+			touchPinchDistance = -1f;
+			touchPinchMoved = false;
+		}
+
+		void OnFingerDown(Sdl2PlatformWindow device, IInputHandler inputHandler, SDL.SDL_TouchFingerEvent finger, Modifiers mods)
+		{
+			var position = TouchPosition(device, finger);
+			touchFingers[finger.fingerId] = position.ToVector2();
+			if (touchFingers.Count == 1)
+			{
+				touchPrimaryFinger = finger.fingerId;
+				touchMultiTouchUsed = false;
+				touchMouseDown = false;
+				touchDownPosition = position;
+				touchLastPosition = position;
+				touchPinchDistance = -1f;
+				touchPinchMoved = false;
+				inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Move, MouseButton.None, position, int2.Zero, mods, 0));
+				return;
+			}
+
+			touchMultiTouchUsed = true;
+			CancelTouchMouse(inputHandler);
+			touchPinchDistance = touchFingers.Count == 2 ? TouchPinchDistance() : -1f;
+			touchPinchMoved = false;
+		}
+
+		void OnFingerMotion(Sdl2PlatformWindow device, IInputHandler inputHandler, SDL.SDL_TouchFingerEvent finger, Modifiers mods)
+		{
+			if (!touchFingers.ContainsKey(finger.fingerId))
+				return;
+
+			var position = TouchPosition(device, finger);
+			touchFingers[finger.fingerId] = position.ToVector2();
+			if (touchFingers.Count >= 2)
+			{
+				touchMultiTouchUsed = true;
+				CancelTouchMouse(inputHandler);
+				if (touchFingers.Count == 2)
+					touchPinchMoved = true;
+				else
+				{
+					touchPinchDistance = -1f;
+					touchPinchMoved = false;
+				}
+
+				return;
+			}
+
+			if (finger.fingerId != touchPrimaryFinger || touchMultiTouchUsed)
+				return;
+
+			if (!touchMouseDown)
+			{
+				if ((position - touchDownPosition).Length > 10f)
+				{
+					touchMouseDown = true;
+					touchLastPosition = touchDownPosition;
+					inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Down, MouseButton.Left, touchDownPosition, int2.Zero, mods,
+						MultiTapDetection.DetectFromMouse((byte)SDL.SDL_BUTTON_LEFT, touchDownPosition)));
+				}
+				else
+				{
+					inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Move, MouseButton.None, position, int2.Zero, mods, 0));
+					return;
+				}
+			}
+
+			var delta = position - touchLastPosition;
+			touchLastPosition = position;
+			inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Move, MouseButton.Left, position, delta, mods, 0));
+		}
+
+		void OnFingerUp(Sdl2PlatformWindow device, IInputHandler inputHandler, SDL.SDL_TouchFingerEvent finger, Modifiers mods)
+		{
+			if (!touchFingers.Remove(finger.fingerId))
+				return;
+
+			var position = TouchPosition(device, finger);
+			if (touchFingers.Count > 0)
+			{
+				touchPinchDistance = -1f;
+				touchPinchMoved = false;
+				CancelTouchMouse(inputHandler);
+				return;
+			}
+
+			if (!touchMultiTouchUsed)
+			{
+				if (touchMouseDown)
+				{
+					if (position != touchLastPosition)
+					{
+						var delta = position - touchLastPosition;
+						touchLastPosition = position;
+						inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Move, MouseButton.Left, position, delta, mods, 0));
+					}
+
+					inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Up, MouseButton.Left, position, int2.Zero, mods,
+						MultiTapDetection.InfoFromMouse((byte)SDL.SDL_BUTTON_LEFT)));
+					touchMouseDown = false;
+				}
+				else
+					SendTouchTap(inputHandler, position, mods);
+			}
+			else
+				CancelTouchMouse(inputHandler);
+
+			touchMultiTouchUsed = false;
+			touchPinchDistance = -1f;
+			touchPinchMoved = false;
+		}
+
+		void ApplyTouchPinch()
+		{
+			if (!touchPinchMoved || touchFingers.Count != 2)
+				return;
+
+			var distance = TouchPinchDistance();
+			if (touchPinchDistance > 0f && distance > 0f)
+			{
+				var scale = distance / touchPinchDistance;
+				if (MathF.Abs(scale - 1f) > 0.001f)
+				{
+					var renderer = Game.BrowserGetWorldRenderer();
+					if (renderer != null)
+						renderer.Viewport.AdjustZoom(MathF.Log(scale), int2.FromVector(TouchMidpoint()));
+				}
+			}
+
+			touchPinchDistance = distance;
+			touchPinchMoved = false;
+		}
+
 		public void PumpInput(Sdl2PlatformWindow device, IInputHandler inputHandler, int2? lockedMousePosition)
 		{
 			var mods = MakeModifiers((int)SDL.SDL_GetModState());
@@ -84,6 +282,8 @@ namespace OpenRA.Platforms.Default
 						{
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_LOST:
 								device.HasInputFocus = false;
+								if (BrowserTouchInput)
+									ResetTouchGesture(inputHandler);
 								break;
 
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_GAINED:
@@ -204,6 +404,21 @@ namespace OpenRA.Platforms.Default
 						break;
 					}
 
+					case SDL.SDL_EventType.SDL_FINGERDOWN:
+						if (BrowserTouchInput)
+							OnFingerDown(device, inputHandler, e.tfinger, mods);
+						break;
+
+					case SDL.SDL_EventType.SDL_FINGERMOTION:
+						if (BrowserTouchInput)
+							OnFingerMotion(device, inputHandler, e.tfinger, mods);
+						break;
+
+					case SDL.SDL_EventType.SDL_FINGERUP:
+						if (BrowserTouchInput)
+							OnFingerUp(device, inputHandler, e.tfinger, mods);
+						break;
+
 					case SDL.SDL_EventType.SDL_TEXTINPUT:
 					{
 						var rawBytes = new byte[SDL.SDL_TEXTINPUTEVENT_TEXT_SIZE];
@@ -244,6 +459,9 @@ namespace OpenRA.Platforms.Default
 					}
 				}
 			}
+
+			if (BrowserTouchInput)
+				ApplyTouchPinch();
 
 			if (pendingMotion != null)
 				inputHandler.OnMouseInput(pendingMotion.Value);
