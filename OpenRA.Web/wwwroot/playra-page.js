@@ -103,6 +103,22 @@ export function isAppleMobile() {
 	return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
+// Phones and tablets have a touch primary pointer. A laptop with a mouse keeps its fine pointer even
+// when it also has a touchscreen, so its desktop edge scrolling stays available.
+export function hasTouchPrimaryPointer() {
+	if (navigator.maxTouchPoints <= 0)
+		return false;
+
+	if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+		return true;
+
+	// Touch-first mobile browsers may not expose a usable coarse-pointer media query. Fall back to
+	// their mobile signals; a desktop browser (including one with a touchscreen and a mouse) keeps
+	// desktop edge scrolling.
+	return isAppleMobile() || !!(navigator.userAgentData && navigator.userAgentData.mobile) ||
+		/HarmonyOS|OpenHarmony|ArkWeb|Android|Mobile/i.test(navigator.userAgent || '');
+}
+
 // Resolves to true once the page is fullscreen, false if the browser refused or cannot (iPhone Safari
 // has no fullscreen for pages). Must be called inside a user gesture: the request is made before the
 // first await.

@@ -45,6 +45,8 @@ namespace OpenRA
 		public static Settings Settings;
 		public static CursorManager Cursor;
 		public static bool HideCursor;
+		// A launch-only switch for touch-primary browser clients; it is not a saved setting.
+		public static bool DisableViewportEdgeScroll { get; private set; }
 
 		static WorldRenderer worldRenderer;
 		static string modLaunchWrapper;
@@ -389,6 +391,8 @@ namespace OpenRA
 			}
 
 			InitializeSettings(args);
+			DisableViewportEdgeScroll = args.GetValue("Launch.DisableViewportEdgeScroll", "False")
+				.Equals("True", StringComparison.OrdinalIgnoreCase);
 
 			Log.AddChannel("perf", "perf.log");
 			Log.AddChannel("debug", "debug.log");

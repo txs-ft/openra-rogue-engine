@@ -422,6 +422,12 @@ function bootArguments(size, proxy, build) {
 	if (rmbo)
 		args.push('Launch.LocalMission=rmbo');
 
+	// Touch devices have no initial hover position: OpenRA's desktop edge scrolling treats the
+	// default (0,0) pointer as the top-left edge and moves the camera until the first touch.
+	// Suppress only the runtime edge scroll for touch-primary devices; the saved PC setting is untouched.
+	if (page.hasTouchPrimaryPointer())
+		args.push('Launch.DisableViewportEdgeScroll=True');
+
 	// Extra engine arguments for testing, e.g. ?arg=Graphics.CapFramerate=True&arg=...
 	for (const extra of debugParams('arg'))
 		args.push(extra);

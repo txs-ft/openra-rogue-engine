@@ -196,7 +196,7 @@ namespace OpenRA.Mods.Common.Widgets
 			else if (!isStandardScrolling)
 			{
 				edgeDirections = ScrollDirection.None;
-				if (Game.Settings.Game.ViewportEdgeScroll && Game.Renderer.WindowHasInputFocus)
+				if (Game.Settings.Game.ViewportEdgeScroll && !Game.DisableViewportEdgeScroll && Game.Renderer.WindowHasInputFocus)
 					edgeDirections = CheckForDirections();
 
 				if (Ui.KeyboardFocusWidget != null)
@@ -283,7 +283,7 @@ namespace OpenRA.Mods.Common.Widgets
 		public override string GetCursor(int2 pos)
 		{
 			if (!(IsJoystickScrolling || isStandardScrolling) &&
-				(!Game.Settings.Game.ViewportEdgeScroll || Ui.MouseOverWidget != this))
+				(!Game.Settings.Game.ViewportEdgeScroll || Game.DisableViewportEdgeScroll || Ui.MouseOverWidget != this))
 				return null;
 
 			var blockedDirections = worldRenderer.Viewport.GetBlockedDirections();

@@ -137,6 +137,8 @@ namespace OpenRA.Web
 					j.WriteNumber("resolutionWidth", Game.Renderer.NativeResolution.Width);
 					j.WriteNumber("resolutionHeight", Game.Renderer.NativeResolution.Height);
 					j.WriteNumber("uiScale", Game.Settings.Graphics.UIScale);
+					j.WriteBoolean("edgeScroll", Game.Settings.Game.ViewportEdgeScroll && !Game.DisableViewportEdgeScroll);
+					j.WriteBoolean("edgeScrollSetting", Game.Settings.Game.ViewportEdgeScroll);
 					j.WriteEndObject();
 					j.WriteNumber("actors", world.Actors.Count());
 					j.WriteStartArray("localActors");
