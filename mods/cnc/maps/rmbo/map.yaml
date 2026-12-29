@@ -1,0 +1,46 @@
+MapFormat: 12
+
+RequiresMod: cnc
+
+Title: RMBO Click Move Prototype
+
+Author: openra-rogue (terrain from The Hot Box by Dan9550)
+
+Tileset: DESERT
+
+MapSize: 64,64
+
+Bounds: 16,16,36,36
+
+Visibility: MissionSelector
+
+Categories: Prototype
+
+Players:
+	PlayerReference@Neutral:
+		Name: Neutral
+		OwnsWorld: True
+		NonCombatant: True
+		Faction: gdi
+	PlayerReference@GDI:
+		Name: GDI
+		Playable: True
+		AllowBots: False
+		Required: True
+		LockFaction: True
+		Faction: gdi
+		LockColor: True
+		Color: F5D378
+		LockSpawn: True
+		LockTeam: True
+		LockHandicap: True
+		Allies: GDI
+
+Actors:
+	RMBO: RMBO
+		Location: 40,18
+		Owner: GDI
+		Facing: 384
+		SubCell: 1
+
+Rules: rules.yaml

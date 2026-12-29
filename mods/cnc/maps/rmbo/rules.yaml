@@ -1,0 +1,20 @@
+World:
+	-SpawnStartingUnits:
+	-MapStartingLocations:
+	-CrateSpawner:
+	-AutoSave:
+
+Player:
+	Shroud:
+		FogCheckboxLocked: True
+		FogCheckboxEnabled: False
+		FogCheckboxVisible: False
+		ExploredMapCheckboxLocked: True
+		ExploredMapCheckboxEnabled: True
+		ExploredMapCheckboxVisible: False
+
+# Keep the mission running while the RMBO is alive: without a required actor,
+# ConquestVictoryConditions would immediately mark the lone player as defeated.
+RMBO:
+	MustBeDestroyed:
+		RequiredForShortGame: true

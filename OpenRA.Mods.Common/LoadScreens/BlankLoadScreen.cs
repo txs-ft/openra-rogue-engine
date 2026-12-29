@@ -65,6 +65,13 @@ namespace OpenRA.Mods.Common.LoadScreens
 				return;
 			}
 
+			// Start a local mission directly (the browser single-player entry point)
+			if (!string.IsNullOrEmpty(Launch.LocalMission))
+			{
+				Game.StartLocalMission(Launch.LocalMission);
+				return;
+			}
+
 			// Start a map directly
 			if (!string.IsNullOrEmpty(Launch.Map))
 			{

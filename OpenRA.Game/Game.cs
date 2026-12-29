@@ -25,6 +25,7 @@ using OpenRA.Network;
 using OpenRA.Primitives;
 using OpenRA.Server;
 using OpenRA.Support;
+using OpenRA.Traits;
 using OpenRA.Widgets;
 
 namespace OpenRA
@@ -109,9 +110,16 @@ namespace OpenRA
 			JoinInner(new OrderManager(new ReplayConnection(replayFile)));
 		}
 
-		static void JoinLocal()
+		static void JoinLocal(Session lobbyInfo = null)
 		{
 			JoinInner(new OrderManager(new EchoConnection()));
+
+			// A direct mission start provides a complete lobby: the local client has a real slot.
+			if (lobbyInfo != null)
+			{
+				OrderManager.LobbyInfo = lobbyInfo;
+				return;
+			}
 
 			// Add a spectator client for the local player
 			// On the shellmap this player is controlling the map via scripted orders
@@ -557,6 +565,124 @@ namespace OpenRA
 			{
 				StartGame(shellmap, WorldType.Shellmap);
 				OnShellmapLoaded();
+			}
+		}
+
+		/// <summary>
+		/// Starts a single-player mission directly in a regular World, without a TCP server or a
+		/// multiplayer lobby. The map is found by UID or by its directory/file name and must already
+		/// be available in the map cache.
+		/// </summary>
+		public static void StartLocalMission(string mapId)
+		{
+			if (string.IsNullOrEmpty(mapId))
+				throw new ArgumentException("No local mission map was given.", nameof(mapId));
+
+			var mapName = Path.GetFileName(mapId.TrimEnd('/', '\\'));
+			var preview = ModData.MapCache.FirstOrDefault(m =>
+				m.Status == MapStatus.Available &&
+				(m.Uid == mapId || string.Equals(Path.GetFileName(m.Path.TrimEnd('/', '\\')), mapName, StringComparison.OrdinalIgnoreCase)));
+
+			if (preview == null)
+				throw new InvalidDataException($"Could not find an available map '{mapId}'.");
+
+			var lobbyInfo = new Session
+			{
+				GlobalSettings =
+				{
+					ServerName = "Local Mission",
+					Map = preview.Uid,
+					MapStatus = Session.MapStatus.Playable,
+					RandomSeed = CosmeticRandom.Next(),
+					GameUid = Guid.NewGuid().ToString(),
+					EnableSingleplayer = true,
+					EnableGameSaves = false,
+					EnableSyncReports = false
+				}
+			};
+
+			// Fill in the map's default options (fog, explored map, game speed, starting cash...)
+			// the way the lobby server does, so the world reads a complete LobbyInfo.
+			foreach (var option in preview.PlayerActorInfo.TraitInfos<ILobbyOptions>()
+				.Concat(preview.WorldActorInfo.TraitInfos<ILobbyOptions>())
+				.SelectMany(t => t.LobbyOptions(preview)))
+			{
+				lobbyInfo.GlobalSettings.LobbyOptions[option.Id] = new Session.LobbyOptionState
+				{
+					Value = option.DefaultValue,
+					PreferredValue = option.DefaultValue,
+					IsLocked = option.IsLocked
+				};
+			}
+
+			var gameSpeeds = ModData.GetOrCreate<GameSpeeds>();
+			var gameSpeedName = lobbyInfo.GlobalSettings.OptionOrDefault("gamespeed", gameSpeeds.DefaultSpeed);
+			if (!gameSpeeds.Speeds.TryGetValue(gameSpeedName, out var gameSpeed))
+				throw new InvalidDataException($"Unknown game speed '{gameSpeedName}'.");
+
+			lobbyInfo.GlobalSettings.GameTimestep = gameSpeed.Timestep;
+
+			Session.Client localClient = null;
+			foreach (var kv in preview.Players.Players)
+			{
+				var pr = kv.Value;
+				if (!pr.Playable)
+					continue;
+
+				lobbyInfo.Slots[kv.Key] = new Session.Slot
+				{
+					PlayerReference = pr.Name,
+					Closed = false,
+					AllowBots = pr.AllowBots,
+					LockFaction = pr.LockFaction,
+					LockColor = pr.LockColor,
+					LockTeam = pr.LockTeam,
+					LockHandicap = pr.LockHandicap,
+					LockSpawn = pr.LockSpawn,
+					Required = pr.Required
+				};
+
+				if (localClient == null)
+				{
+					localClient = new Session.Client
+					{
+						Name = Settings.Player.Name,
+						PreferredColor = Settings.Player.Color,
+						Color = pr.LockColor ? pr.Color : Settings.Player.Color,
+						Faction = pr.Faction,
+						SpawnPoint = pr.Spawn,
+						Team = pr.Team,
+						Handicap = pr.Handicap,
+						Slot = kv.Key,
+						State = Session.ClientState.Ready,
+						IsAdmin = true
+					};
+				}
+			}
+
+			if (localClient == null)
+				throw new InvalidDataException($"Map '{preview.Title}' has no playable player.");
+
+			JoinLocal(lobbyInfo);
+			localClient.Index = OrderManager.Connection.LocalClientId;
+			lobbyInfo.Clients.Add(localClient);
+
+			Ui.ResetAll();
+			StartGame(preview.Uid, WorldType.Regular);
+
+			// Start with the camera on the player's own units instead of the map centre.
+			if (worldRenderer?.World?.LocalPlayer != null)
+			{
+				var ownActors = worldRenderer.World.Actors
+					.Where(a => a.IsInWorld && a.Owner == worldRenderer.World.LocalPlayer && a.OccupiesSpace != null)
+					.ToList();
+
+				if (ownActors.Count > 0)
+				{
+					// Actor.CenterPosition is not valid until the first world tick, so use the cell centre.
+					var map = worldRenderer.World.Map;
+					worldRenderer.Viewport.Center(ownActors.Select(a => map.CenterOfCell(a.Location)).Average());
+				}
 			}
 		}
 

@@ -31,6 +31,9 @@ namespace OpenRA
 		[Desc("Automatically start playing the given map.")]
 		public string Map;
 
+		[Desc("Automatically start the given map as a local single-player mission, without a server.")]
+		public string LocalMission;
+
 		public LaunchArguments(Arguments args)
 		{
 			if (args == null)

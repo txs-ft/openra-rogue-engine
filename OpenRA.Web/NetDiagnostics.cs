@@ -51,6 +51,7 @@ namespace OpenRA.Web
 					j.WriteString("worldType", om.World?.Type.ToString() ?? "none");
 					j.WriteNumber("worldTick", om.World?.WorldTick ?? 0);
 					j.WriteBoolean("gameOver", om.World?.IsGameOver ?? false);
+					j.WriteBoolean("isHost", Game.IsHost);
 					j.WriteString("serverError", om.ServerError);
 					j.WriteString("map", om.LobbyInfo?.GlobalSettings?.Map);
 
@@ -65,6 +66,9 @@ namespace OpenRA.Web
 							j.WriteString("bot", c.Bot);
 							j.WriteString("slot", c.Slot);
 							j.WriteNumber("team", c.Team);
+							j.WriteString("faction", c.Faction);
+							j.WriteNumber("spawnPoint", c.SpawnPoint);
+							j.WriteString("color", c.Color.ToString());
 							j.WriteString("state", c.State.ToString());
 							j.WriteBoolean("admin", c.IsAdmin);
 							j.WriteString("quality", c.ConnectionQuality.ToString());
@@ -135,6 +139,18 @@ namespace OpenRA.Web
 							j.WriteBoolean("visible", world.LocalPlayer.Shroud.IsVisible(a.Location));
 							j.WriteEndObject();
 						}
+					}
+
+					j.WriteEndArray();
+
+					j.WriteStartArray("unitsAndBuildings");
+					foreach (var a in world.Actors.Where(a => a.IsInWorld && a.OccupiesSpace != null))
+					{
+						j.WriteStartObject();
+						j.WriteString("name", a.Info.Name);
+						j.WriteString("owner", a.Owner?.InternalName);
+						j.WriteString("pos", a.CenterPosition.ToString());
+						j.WriteEndObject();
 					}
 
 					j.WriteEndArray();

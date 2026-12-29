@@ -597,6 +597,19 @@ PY
 	echo "index.html: start screen ${SPLASH_HTML}${SPLASH_LOGO:+, logo ${SPLASH_LOGO}}, source ${SOURCE_LINK}"
 fi
 
+# The RMBO prototype entry: the same page under rmbo/ (served for /rmbo and /rmbo/), with a <base>
+# so its relative scripts and data files still resolve against the root of the build.
+mkdir -p "${DIST}/rmbo"
+python3 -I - "${DIST}/index.html" "${DIST}/rmbo/index.html" << 'PY'
+import sys
+src, dst = sys.argv[1], sys.argv[2]
+page = open(src, encoding="utf-8").read()
+anchor = '<meta charset="utf-8">'
+assert page.count(anchor) == 1, "index.html: no single <meta charset>"
+page = page.replace(anchor, anchor + '\n\t<base href="../">')
+open(dst, "w", encoding="utf-8").write(page)
+PY
+
 # Brotli copies of everything compressible, each checked against its file (tools/brotli.mjs): a host
 # without content negotiation (R2) serves exactly one encoding per object, the .br copy.
 find "${DIST}" -type f \( -name '*.html' -o -name '*.js' -o -name '*.json' -o -name '*.wasm' -o -name '*.dat' -o -name '*.bin' -o -name '*.svg' \) \

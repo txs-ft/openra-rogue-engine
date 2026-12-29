@@ -30,6 +30,22 @@ const params = new URLSearchParams(location.search);
 const BASE = new URL('./', import.meta.url);
 const at = path => new URL(path, BASE).href;
 
+// The RMBO prototype entry starts a local mission directly instead of the main menu. It is served
+// as a static page under rmbo/ (and the URL without a trailing slash redirects there); the page
+// uses <base href="../"> so every file still resolves against the build root.
+const rmboRoute = new URL('rmbo', BASE).pathname;
+const rmbo = location.pathname === rmboRoute || location.pathname.startsWith(rmboRoute + '/');
+
+// Read-only state diagnostics on screen: ?debug=state (or #debug=state). Like ?debug=keyboard this
+// only reads state, so it also works on hosted builds.
+const stateDebug = (() => {
+	const searchDebug = new URLSearchParams(location.search).get('debug');
+	if (searchDebug === 'state')
+		return true;
+	const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+	return hash.get('debug') === 'state';
+})();
+
 // IndexedDB is shared by the whole origin, and a game storefront serves several games, possibly several
 // builds of this one, from one origin. A build at the root uses "playra"; a build under a path gets a
 // database of its own ("playra:/playra/"). data/build.json can name one ("storage"), e.g. to keep the
@@ -69,6 +85,7 @@ const PlayRA = window.PlayRA = {
 	notices: [],
 	downloads: [],
 	host: null,
+	rmbo,
 	diagnostics: (reset = false) => PlayRA.host ? JSON.parse(PlayRA.host.Diagnostics(reset)) : null,
 };
 
@@ -366,9 +383,15 @@ async function loadContent(build, store) {
 	return { files: result.files };
 }
 
-function bootArguments(size, proxy) {
+function bootArguments(size, proxy, build) {
+	const buildMods = (build.mods || '').trim().split(/\s+/).filter(Boolean);
+	const defaultMod = buildMods[0] || 'ra';
+	if (rmbo && !buildMods.includes('cnc'))
+		throw new Error('This build does not include the cnc mod required by /rmbo.');
+
+	const mod = rmbo ? 'cnc' : debugParam('mod') || defaultMod;
 	const args = [
-		`Game.Mod=${debugParam('mod') || 'ra'}`,
+		`Game.Mod=${mod}`,
 		'Engine.EngineDir=/openra',
 		'Engine.SupportDir=/support',
 		'Graphics.Mode=Windowed',
@@ -388,6 +411,9 @@ function bootArguments(size, proxy) {
 		// earlier build must not override this build's relay.
 		`Game.WebSocketProxy=${proxy}`,
 	];
+
+	if (rmbo)
+		args.push('Launch.LocalMission=rmbo');
 
 	// Extra engine arguments for testing, e.g. ?arg=Graphics.CapFramerate=True&arg=...
 	for (const extra of debugParams('arg'))
@@ -843,6 +869,31 @@ function watchFullscreenButton() {
 	update();
 }
 
+function showStateDebug() {
+	if (!stateDebug)
+		return;
+
+	const pre = document.createElement('pre');
+	pre.id = 'state-debug';
+	pre.style.cssText = 'position:fixed;left:8px;top:8px;z-index:20;margin:0;padding:8px;max-width:560px;max-height:calc(100vh - 16px);overflow:auto;background:rgba(0,0,0,0.72);color:#cfc;font:11px/1.35 Consolas,monospace;white-space:pre-wrap;pointer-events:none;';
+	document.body.appendChild(pre);
+
+	const update = () => {
+		if (!PlayRA.host || !PlayRA.net)
+			return;
+		try {
+			const status = JSON.parse(PlayRA.net.Status());
+			const world = JSON.parse(PlayRA.net.WorldInfo());
+			pre.textContent = JSON.stringify({ status, world }, null, 1);
+		} catch (e) {
+			pre.textContent = `state debug error: ${e}`;
+		}
+	};
+
+	setInterval(update, 500);
+	update();
+}
+
 // Files the game writes for the player that also go to the browser's Downloads, as soon as each is complete:
 // screenshots and replays. Maps the game downloads to play on a server stay inside the browser.
 const SAVED_FOR_PLAYER = ['/support/Screenshots/', '/support/Replays/'];
@@ -866,8 +917,17 @@ async function main() {
 	});
 	devBuild = build.dev === true;
 	const storageName = PlayRA.storageName = storageNameFor(build);
+	const buildMods = (build.mods || '').trim().split(/\s+/).filter(Boolean);
+	if (buildMods[0] === 'cnc') {
+		const heading = document.querySelector('#panel h1');
+		if (heading)
+			heading.textContent = 'OpenRA: Command & Conquer';
+	}
+
 	if (build.contentUrl)
-		ui.note.textContent = 'First visit: the original Red Alert game files (freeware), about 13 MB, are downloaded from this site and kept in this browser, so later visits start without downloading them again.';
+		ui.note.textContent = buildMods[0] === 'cnc'
+			? 'First visit: the original Command & Conquer game files (freeware), about 8 MB, are downloaded from this site and kept in this browser, so later visits start without downloading them again.'
+			: 'First visit: the original Red Alert game files (freeware), about 13 MB, are downloaded from this site and kept in this browser, so later visits start without downloading them again.';
 	if (!devBuild && [...params.keys()].some(k => DEBUG_PARAMS.includes(k)))
 		console.warn('[playra] debug URL parameters are ignored: this is not a dev build');
 
@@ -921,7 +981,7 @@ async function main() {
 	setPhase('downloading', 'Downloading');
 	// A replay launched at boot (dev builds: ?arg=Launch.Replay=...) needs its map before the engine
 	// starts: then the maps package is part of the loading screen, as before it was split off.
-	const mapsAtBoot = Boolean(build.mapData) && debugParams('arg').some(a => a.startsWith('Launch.Replay='));
+	const mapsAtBoot = Boolean(build.mapData) && (rmbo || debugParams('arg').some(a => a.startsWith('Launch.Replay=')));
 	const [runtime, engine, content, store, mapsBundle] = await Promise.all([
 		builder.create().then(r => {
 			PlayRA.load.frameworkMs = now();
@@ -983,6 +1043,7 @@ async function main() {
 	transport = exports.OpenRA.Web.WebSocketTransport;
 	PlayRA.net = exports.OpenRA.Web.NetDiagnostics;
 	PlayRA.netStatus = () => JSON.parse(PlayRA.net.Status());
+	showStateDebug();
 	if (debugParam('luatest') !== null) {
 		const r = exports.OpenRA.Web.LuaSelfTest.Run(Number(debugParam('luatest')) || 3);
 		console.log('[playra] lua self-test:\n' + r);
@@ -1003,7 +1064,7 @@ async function main() {
 	const size = PlayRA.renderSize = page.renderSize(sizeParam('w', 1024) || area.width, sizeParam('h', 720) || area.height);
 	let keyboard = null;
 	const refit = page.fitCanvas(canvas, size, { hold: () => keyboard !== null && keyboard.holdsViewport() });
-	host.Boot(bootArguments(size, proxy));
+	host.Boot(bootArguments(size, proxy, build));
 	PlayRA.host = host;
 
 	// Settings, profile, replays and maps are saved from now on.

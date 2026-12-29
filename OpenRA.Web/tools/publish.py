@@ -109,6 +109,7 @@ OPENRA_HOSTS = ["https://master.openra.net", "https://resource.openra.net", "htt
 # the size of every package in the content plan: a new package fails the estimate until it is added here.
 CONTENT_SIZES = {
     "44241f68e69db9511db82cf83c174737ccda300b": 13502031,  # ra-quickinstall
+    "72f337464963fa37d3688eb03e80eefd33669a3d": 7911636,  # cnc-basefiles
 }
 
 
