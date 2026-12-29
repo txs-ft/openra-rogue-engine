@@ -690,6 +690,35 @@ namespace OpenRA
 			}
 		}
 
+		/// <summary>
+		/// True for the in-page single-player mission started by <see cref="StartLocalMission"/>:
+		/// a regular world whose connection is the loopback EchoConnection.
+		/// </summary>
+		public static bool IsLocalMission(World world)
+		{
+			return world != null && world.Type == WorldType.Regular && world.OrderManager.Connection is EchoConnection;
+		}
+
+		/// <summary>
+		/// Restarts the current in-page mission as a fresh attempt of the same map, without a local
+		/// server. The old world, order manager and connection are disconnected before the new
+		/// mission is built. Returns false when the current world is not an in-page mission.
+		/// </summary>
+		public static bool RestartLocalMission()
+		{
+			if (!IsLocalMission(OrderManager?.World))
+				return false;
+
+			var mapUid = OrderManager.World.Map.Uid;
+
+			// Same teardown order as the stock restart: disconnect the old session and clear the UI,
+			// then let StartLocalMission create a new world with a fresh random seed.
+			Disconnect();
+			Ui.ResetAll();
+			StartLocalMission(mapUid);
+			return true;
+		}
+
 		static string ChooseShellmap()
 		{
 			var shellmaps = ModData.MapCache

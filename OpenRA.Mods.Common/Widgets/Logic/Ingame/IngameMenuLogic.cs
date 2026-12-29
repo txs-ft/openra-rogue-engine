@@ -343,8 +343,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void CreateRestartButton()
 		{
-			// Restarting a game (not a replay) runs a new local server, which the browser build cannot.
-			if (world.Type != WorldType.Regular || !isSinglePlayer || (!Game.CanHostLocalServer && !world.IsReplay))
+			// Restarting a game (not a replay or an in-page mission) runs a new local server, which
+			// the browser build cannot. In-page missions restart through StartLocalMission instead.
+			var localMission = Game.IsLocalMission(world);
+			if (world.Type != WorldType.Regular || !isSinglePlayer || (!Game.CanHostLocalServer && !world.IsReplay && !localMission))
 				return;
 
 			var iop = world.WorldActor.TraitsImplementing<IObjectivesPanel>().FirstOrDefault();
@@ -360,7 +362,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					exitDelay += 40 * mpe.Info.FadeLength;
 				}
 
-				Game.RunAfterDelay(exitDelay, Game.RestartGame);
+				Game.RunAfterDelay(exitDelay, () =>
+				{
+					if (localMission)
+						Game.RestartLocalMission();
+					else
+						Game.RestartGame();
+				});
 			}
 
 			var button = AddButton("RESTART", RestartButton);

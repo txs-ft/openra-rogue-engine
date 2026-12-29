@@ -271,7 +271,7 @@ World:
 		SavedNotification:
 		SavedTextNotification: notification-game-saved
 	LoadWidgetAtGameStart:
-		ShellmapRoot: MENU_BACKGROUND
+		ShellmapRoot: ROGUE_HOME
 	ScriptTriggers:
 	CellTriggerOverlay:
 	TimeLimitManager:

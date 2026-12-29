@@ -50,6 +50,7 @@ namespace OpenRA.Web
 					j.WriteNumber("suggestedTimestep", om.SuggestedTimestep);
 					j.WriteString("worldType", om.World?.Type.ToString() ?? "none");
 					j.WriteNumber("worldTick", om.World?.WorldTick ?? 0);
+					j.WriteBoolean("paused", om.World?.Paused ?? false);
 					j.WriteBoolean("gameOver", om.World?.IsGameOver ?? false);
 					j.WriteBoolean("isHost", Game.IsHost);
 					j.WriteString("serverError", om.ServerError);

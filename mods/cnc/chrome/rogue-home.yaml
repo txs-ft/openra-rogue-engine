@@ -1,0 +1,135 @@
+Container@ROGUE_HOME:
+	Width: WINDOW_WIDTH
+	Height: WINDOW_HEIGHT
+	Logic: RogueMainMenuLogic
+	Children:
+		Background@BORDER:
+			Width: WINDOW_WIDTH
+			Height: WINDOW_HEIGHT
+			Background: shellmapborder
+		Label@TITLE:
+			X: 0
+			Y: 70
+			Width: WINDOW_WIDTH
+			Height: 50
+			Align: Center
+			Font: BigBold
+			Text: label-rogue-title
+			Contrast: true
+		Container@MENU:
+			X: (WINDOW_WIDTH - 380) / 2
+			Y: WINDOW_HEIGHT - 33 - 35 - 10
+			Width: 380
+			Height: 35
+			Children:
+				Button@LEVEL_SELECTION_BUTTON:
+					X: 0
+					Y: 0
+					Width: 180
+					Height: 35
+					Text: button-rogue-level-selection
+					Font: Bold
+				Button@LOAD_GAME_BUTTON:
+					X: 200
+					Y: 0
+					Width: 180
+					Height: 35
+					Text: button-rogue-load-game
+					Font: Bold
+
+Container@ROGUE_LEVEL_SELECTION:
+	Width: 720
+	Height: 480
+	X: (WINDOW_WIDTH - WIDTH) / 2
+	Y: (WINDOW_HEIGHT - HEIGHT) / 2
+	Logic: RogueLevelSelectionLogic
+	Children:
+		Label@TITLE:
+			X: 0
+			Y: 0
+			Width: PARENT_WIDTH
+			Height: 30
+			Align: Center
+			Font: BigBold
+			Text: label-rogue-level-selection-title
+			Contrast: true
+		Background@BG:
+			X: 0
+			Y: 40
+			Width: PARENT_WIDTH
+			Height: 390
+			Background: panel-black
+			Children:
+				ScrollPanel@MISSION_LIST:
+					X: 15
+					Y: 15
+					Width: 300
+					Height: PARENT_HEIGHT - 30
+					Children:
+						ScrollItem@MISSION_TEMPLATE:
+							X: 2
+							Width: PARENT_WIDTH - 27
+							Height: 30
+							Visible: False
+							EnableChildMouseOver: True
+							Children:
+								Label@TITLE:
+									X: 10
+									Width: PARENT_WIDTH - 20
+									Height: 30
+				Container@MISSION_INFO:
+					X: 330
+					Y: 15
+					Width: 375
+					Height: PARENT_HEIGHT - 30
+					Children:
+						Background@MISSION_PREVIEW_BG:
+							X: 0
+							Y: 0
+							Width: PARENT_WIDTH
+							Height: 180
+							Background: panel-black
+							Children:
+								MapPreview@MISSION_PREVIEW:
+									X: 1
+									Y: 1
+									Width: PARENT_WIDTH - 2
+									Height: PARENT_HEIGHT - 2
+									IgnoreMouseOver: True
+									IgnoreMouseInput: True
+									ShowSpawnPoints: False
+						Label@MISSION_TITLE:
+							X: 0
+							Y: 190
+							Width: PARENT_WIDTH
+							Height: 25
+							Font: Bold
+						Label@MISSION_DESCRIPTION:
+							X: 0
+							Y: 220
+							Width: PARENT_WIDTH
+							Height: 80
+							Font: Regular
+							WordWrap: True
+							VAlign: Top
+						Label@MISSION_STATUS:
+							X: 0
+							Y: PARENT_HEIGHT - 25
+							Width: PARENT_WIDTH
+							Height: 25
+							Font: Small
+		Button@BACK_BUTTON:
+			X: 0
+			Y: 440
+			Width: 140
+			Height: 35
+			Text: button-back
+			Font: Bold
+			Key: escape
+		Button@START_BUTTON:
+			X: PARENT_WIDTH - 160
+			Y: 440
+			Width: 160
+			Height: 35
+			Text: button-rogue-start-mission
+			Font: Bold

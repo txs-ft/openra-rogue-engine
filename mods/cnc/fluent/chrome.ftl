@@ -500,6 +500,11 @@ checkbox-edgescroll-container = Screen Edge Panning
 ## mainmenu.yaml
 label-singleplayer-title = Singleplayer
 label-main-menu-title = Main Menu
+label-rogue-title = OpenRA Rogue
+button-rogue-level-selection = Level Selection
+button-rogue-load-game = Load Game
+label-rogue-level-selection-title = Level Selection
+button-rogue-start-mission = Start Mission
 button-extras-title = Extras
 button-main-menu-content = Manage Content
 button-singleplayer-menu-skirmish = Skirmish
@@ -796,4 +801,3 @@ label-anonymous-player-tooltip-name = Anonymous Player
 label-bot-player-tooltip-name = Bot
 label-bot-managed-by-tooltip = Bot managed by { $name }
 label-game-admin = Game Admin
-
